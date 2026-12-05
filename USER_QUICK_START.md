@@ -60,3 +60,5 @@ Repair page:
 Use **Settings → Apps → RFQ Application → Uninstall** in Windows. Uninstall removes the
 application and stops its database. Your settings, documents and database files stay in the
 install folder unless you tick *Also delete the database and all its data*.
+It also frees this computer's license so you can install on another one. If the license
+server can't be reached, it says so: then ask Scint to free the device.

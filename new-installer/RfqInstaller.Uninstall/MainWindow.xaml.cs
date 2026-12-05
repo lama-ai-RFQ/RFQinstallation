@@ -36,6 +36,16 @@ public partial class MainWindow : Window
         try
         {
             await orchestrator.RunAsync(installPath, deleteDatabase, progress, CancellationToken.None);
+            if (orchestrator.LicenseReleased == false)
+            {
+                MessageBox.Show(
+                    this,
+                    "RFQ Application was removed, but the license server could not be told, so this computer still "
+                    + "counts against your license. Ask Scint support to free this device before installing on another computer.",
+                    "License Not Released",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
             StatusText.Text = "Uninstall complete. Finishing up...";
             using var cleanup = UninstallOrchestrator.ScheduleUninstallerDeletion(installPath, Environment.ProcessId);
         }

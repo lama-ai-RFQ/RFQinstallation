@@ -11,6 +11,9 @@ namespace RfqInstaller.Core.Orchestration;
 /// </summary>
 public class UninstallOrchestrator
 {
+    /// <summary>Whether the license server freed this computer's device slot; null until tried.</summary>
+    public bool? LicenseReleased { get; private set; }
+
     public async Task RunAsync(string installPath, bool deleteDatabase, IProgress<string> progress, CancellationToken cancellationToken)
     {
         if (Config.DefaultPaths.InstallFolderProblem(installPath) is { } problem)
@@ -32,6 +35,9 @@ public class UninstallOrchestrator
                 await nssm.RemoveAsync("RFQUpdaterService", cancellationToken).ConfigureAwait(false);
             }
         }
+
+        progress.Report("Releasing this computer's license...");
+        LicenseReleased = await ReleaseLicenseAsync(installPath, cancellationToken).ConfigureAwait(false);
 
         progress.Report("Stopping the RFQ PostgreSQL service...");
         var control = new ServiceControl();
@@ -74,6 +80,33 @@ public class UninstallOrchestrator
 
         progress.Report("Removing Add/Remove Programs entry...");
         UninstallRegistration.Unregister();
+    }
+
+    // The app frees its own device slot (RFQ_Application.exe --release-license): it holds the
+    // device key and speaks the license server's protocol. Offline or failing, uninstall goes on
+    // and the window says the slot is still taken. Runs after the services stop (they share the
+    // credential file) and before the app's files are removed.
+    internal static async Task<bool> ReleaseLicenseAsync(string installPath, CancellationToken cancellationToken)
+    {
+        var exe = Path.Combine(installPath, "RFQ_Application.exe");
+        if (!File.Exists(exe))
+            return false;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromMinutes(2));
+        try
+        {
+            var result = await Processes.HiddenProcessRunner.RunAsync(
+                exe, new[] { "--release-license" }, installPath, cancellationToken: timeout.Token).ConfigureAwait(false);
+            return result.ExitCode == 0;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            return false;
+        }
     }
 
     // The selected install folder can also contain databases, configuration and customer
