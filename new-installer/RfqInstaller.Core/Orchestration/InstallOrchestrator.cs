@@ -208,7 +208,7 @@ public class InstallOrchestrator
 
             InstallUninstaller(plan.InstallPath);
 
-            var warning = await ApplyFirewallAsync(plan.AllowNetworkAccess, AppPort(plan.InstallPath), progress, cancellationToken)
+            var warning = await ApplyFirewallAsync(plan.AllowNetworkAccess, NetworkPorts(plan.InstallPath), progress, cancellationToken)
                 .ConfigureAwait(false);
 
             progress.Report(new InstallStepProgress("Finishing up", 1.0, null));
@@ -238,6 +238,26 @@ public class InstallOrchestrator
 
     public const int DefaultAppPort = 8000;
 
+    /// <summary>Where a browser returns after signing in (OAUTH_PORT_LOGIN) and after connecting a mailbox (OAUTH_PORT_SEND_RECEIVE).</summary>
+    public static readonly (string Key, int Default)[] SignInPorts = { ("OAUTH_PORT_LOGIN", 8502), ("OAUTH_PORT_SEND_RECEIVE", 8503) };
+
+    /// <summary>
+    /// The ports other computers reach: the app's, and the two email sign-in ports, whose page the
+    /// browser opens on this computer when someone elsewhere signs in or connects a mailbox.
+    /// </summary>
+    public static IReadOnlyList<int> NetworkPorts(string installPath)
+    {
+        var env = EnvFileReader.Read(installPath);
+        var ports = new List<int> { AppPort(installPath) };
+        foreach (var (key, fallback) in SignInPorts)
+        {
+            var port = int.TryParse(env.GetValueOrDefault(key), out var value) && value is > 0 and <= 65535 ? value : fallback;
+            if (!ports.Contains(port))
+                ports.Add(port);
+        }
+        return ports;
+    }
+
     /// <summary>
     /// The address people open in a browser: SERVER_URL plus the install's PORT, unless SERVER_URL
     /// names a port itself (the same rule the desktop app uses). No trailing slash.
@@ -247,19 +267,19 @@ public class InstallOrchestrator
             .TrimEnd('/');
 
     /// <summary>
-    /// Add (or move) the inbound rule for <paramref name="port"/>, or remove it. A firewall failure
+    /// Add (or move) the inbound rule for <paramref name="ports"/>, or remove it. A firewall failure
     /// doesn't fail the install, since the app works on this computer either way; it is returned as
     /// a warning for the Finish page.
     /// </summary>
     internal static async Task<string?> ApplyFirewallAsync(
-        bool allow, int port, IProgress<InstallStepProgress> progress, CancellationToken cancellationToken)
+        bool allow, IReadOnlyList<int> ports, IProgress<InstallStepProgress> progress, CancellationToken cancellationToken)
     {
         progress.Report(new InstallStepProgress("Configuring Windows Firewall", 0.95, null));
         try
         {
             if (allow)
             {
-                await FirewallRule.EnsureAsync(FirewallRule.AppRuleName, port, cancellationToken).ConfigureAwait(false);
+                await FirewallRule.EnsureAsync(FirewallRule.AppRuleName, ports, cancellationToken).ConfigureAwait(false);
             }
             else
             {
@@ -269,13 +289,13 @@ public class InstallOrchestrator
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return allow ? FirewallWarning(port, ex.Message) : null;
+            return allow ? FirewallWarning(ports, ex.Message) : null;
         }
     }
 
-    public static string FirewallWarning(int port, string reason) =>
+    public static string FirewallWarning(IReadOnlyList<int> ports, string reason) =>
         $"Other computers can't connect yet: the Windows Firewall rule could not be added ({reason}). " +
-        $"Allow inbound TCP port {port}, or run Setup again and choose Repair.";
+        $"Allow inbound TCP {(ports.Count == 1 ? "port" : "ports")} {string.Join(", ", ports)}, or run Setup again and choose Repair.";
 
     public async Task<InstallResult> RepairAsync(RepairPlan plan, IProgress<InstallStepProgress> progress, CancellationToken cancellationToken)
     {
@@ -400,11 +420,12 @@ public class InstallOrchestrator
 
             InstallUninstaller(plan.InstallPath);
 
-            // Keep an existing rule on the install's current port; never add one repair wasn't asked for.
+            // Keep an existing rule on the install's current ports (adding the sign-in ports older
+            // installs lack); never add one repair wasn't asked for.
             string? warning = null;
             if (await FirewallRule.ExistsAsync(FirewallRule.AppRuleName, cancellationToken).ConfigureAwait(false))
             {
-                warning = await ApplyFirewallAsync(true, AppPort(plan.InstallPath), progress, cancellationToken)
+                warning = await ApplyFirewallAsync(true, NetworkPorts(plan.InstallPath), progress, cancellationToken)
                     .ConfigureAwait(false);
             }
 

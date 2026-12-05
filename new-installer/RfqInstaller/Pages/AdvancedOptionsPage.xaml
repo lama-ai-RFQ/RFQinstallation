@@ -24,7 +24,7 @@
                           Content="Allow other computers on the network to connect"
                           Checked="NetworkAccessCheckBox_Changed" Unchecked="NetworkAccessCheckBox_Changed"/>
                 <TextBlock Style="{StaticResource PageSubtitleStyle}" TextWrapping="Wrap" FontSize="12" Margin="24,4,0,0"
-                           Text="Adds a Windows Firewall rule for the app's port on work and home (domain and private) networks. Public networks stay closed."/>
+                           Text="Adds a Windows Firewall rule for the app's and email sign-in ports on work and home (domain and private) networks. Public networks stay closed."/>
             </StackPanel>
 
             <TextBlock Text="Azure config encryption key" Style="{StaticResource FieldLabelStyle}" Margin="0,24,0,6"/>

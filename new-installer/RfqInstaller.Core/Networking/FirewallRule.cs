@@ -3,9 +3,10 @@ using RfqInstaller.Core.Processes;
 namespace RfqInstaller.Core.Networking;
 
 /// <summary>
-/// The inbound Windows Firewall rule that lets other computers on the network open the app.
-/// One rule per product, found by name: install creates it when the user allows network access,
-/// repair moves it to the current port, uninstall removes it.
+/// The inbound Windows Firewall rule that lets other computers on the network open the app and
+/// finish an email sign-in (the browser returns to the sign-in ports). One rule per product, found
+/// by name: install creates it when the user allows network access, repair moves it to the current
+/// ports, uninstall removes it.
 ///
 /// Uses netsh (always present, no PowerShell module needed). The rule name and every value contain
 /// no spaces, so netsh's own argument parsing can't split them. It applies to the domain and private
@@ -18,15 +19,19 @@ public static class FirewallRule
 
     public const string Profiles = "domain,private";
 
-    public static IReadOnlyList<string> AddArguments(string name, int port)
+    public static IReadOnlyList<string> AddArguments(string name, IReadOnlyList<int> ports)
     {
-        ValidatePort(port);
+        if (ports.Count == 0)
+            throw new ArgumentException("At least one port is required.", nameof(ports));
+        foreach (var port in ports)
+            ValidatePort(port);
         ValidateName(name);
+        var localPorts = string.Join(",", ports.Distinct().Select(p => p.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         return new[]
         {
             "advfirewall", "firewall", "add", "rule",
             $"name={name}", "dir=in", "action=allow", "protocol=TCP",
-            $"localport={port}", $"profile={Profiles}", "enable=yes",
+            $"localport={localPorts}", $"profile={Profiles}", "enable=yes",
         };
     }
 
@@ -55,11 +60,11 @@ public static class FirewallRule
         return ShowOutputMeansExists(result);
     }
 
-    /// <summary>Replace any rule with this name by one for <paramref name="port"/>. Throws when netsh fails.</summary>
-    public static async Task EnsureAsync(string name, int port, CancellationToken cancellationToken)
+    /// <summary>Replace any rule with this name by one for <paramref name="ports"/>. Throws when netsh fails.</summary>
+    public static async Task EnsureAsync(string name, IReadOnlyList<int> ports, CancellationToken cancellationToken)
     {
         await RemoveAsync(name, cancellationToken).ConfigureAwait(false);
-        var result = await HiddenProcessRunner.RunAsync("netsh.exe", AddArguments(name, port), cancellationToken: cancellationToken)
+        var result = await HiddenProcessRunner.RunAsync("netsh.exe", AddArguments(name, ports), cancellationToken: cancellationToken)
             .ConfigureAwait(false);
         if (result.ExitCode != 0)
         {

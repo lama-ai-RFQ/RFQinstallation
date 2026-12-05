@@ -51,7 +51,7 @@ Repair page:
 | Setup fails | Read the installer log in `C:\ProgramData\RFQ Application Setup\installer.log` (or `%LOCALAPPDATA%\RFQ Application Setup\` if that folder can't be written). Use **Copy Diagnostics** on the Repair page. |
 | License or download errors | Check HTTPS access to `license-api.scint.ai` and `downloads.scint.ai`, and that no proxy inspects TLS on those hosts. |
 | The app won't open | Check the services `RFQapplication`, `RFQUpdaterService` and `RFQPostgreSQL` in `services.msc`, and the logs in `<install folder>\logs`. Then run Repair. |
-| Other PCs can't connect | Allow inbound TCP 8000 on this PC (the installer adds the rule `RFQ-Application-HTTPS`). |
+| Other PCs can't connect, or can't sign in to email | Allow inbound TCP 8000, 8502 and 8503 on this PC. The installer's rule `RFQ-Application-HTTPS` does this when network access is on; Repair adds 8502 and 8503 to an older rule. |
 | Settings says there is no Settings password, or it can't be read | Sign in as an admin, or run Repair and use **View or Reset Passwords**. |
 | "Too many wrong passwords" | Wait 15 minutes; five wrong tries lock that browser out for 15 minutes. |
 
