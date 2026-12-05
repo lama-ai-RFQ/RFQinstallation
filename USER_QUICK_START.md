@@ -1,180 +1,62 @@
-# RFQ Application - Windows Quick Start Guide
+# RFQ Application — Windows Quick Start
 
-## For End Users: Installing RFQ Application
+## Before you start
 
-### Prerequisites
+- Windows 10 or 11, 64-bit, with administrator rights on the PC.
+- About 40 GB free on a local drive (the AI model alone is about 30 GB). Don't install into a
+  OneDrive or other synced folder.
+- Your license key from Scint.
+- Internet access to `license-api.scint.ai` and `downloads.scint.ai` on HTTPS (port 443). The full
+  allowlist is `NETWORK_REQUIREMENTS.md` in the RFQautomation repository; ask Scint for a copy.
 
-- Windows 10 or 11 (64-bit)
-- ~4 GB free disk space
-- Internet connection
-- GitHub Personal Access Token (for updates)
+No GitHub account or token is needed.
 
-### Step 1: Get GitHub Personal Access Token
+## Install
 
-1. Go to https://github.com/settings/tokens
-2. Click "Generate new token (classic)"
-3. Give it a name: "RFQ Application"
-4. Select scopes: `repo` (Full control of private repositories)
-5. Click "Generate token"
-6. **Copy the token immediately** (you won't see it again!)
-   - Should look like: `ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`
+1. Download `https://downloads.scint.ai/public/windows/ScintSetup.exe` and run it. Windows asks
+   for administrator approval.
+2. **Activate your license:** enter the license key.
+3. **Choose how RFQ Application should run:**
+   - *Runs in the background (Windows service)*, recommended: starts with Windows and keeps
+     running, so people on other computers can use it. It needs the password of the Windows
+     account the service runs as.
+   - *Runs only while it is open*: for a single user on this PC.
+4. **Create a Settings password.** It protects the Settings page and the updater's remote page.
+   Use *Generate a secure password* and store it in your password manager: there is no default
+   password.
+5. Choose the install folder (default `C:\Program Files\RFQ Application`) and whether to add a
+   desktop shortcut, check the summary, and install. The first installation downloads about 30 GB,
+   so it can take a while.
+6. On the last page, keep *Launch RFQ Application* ticked. The app opens in your browser at
+   `https://localhost:8000`. Other PCs use `https://<this-pc-name>:8000`.
 
-### Step 2: Download Installer
+## Updates
 
-Go to: https://github.com/lama-ai-RFQ/RFQinstallation/releases/latest
+The app checks for updates on its own. Install them from **Settings → System → Updates**, or turn
+on Automatic Updates there. Updates come from `downloads.scint.ai`.
 
-Download ONE of these files:
-- **Option A**: `download_and_install.ps1` (PowerShell script)
-- **Option B**: `install.bat` (Batch file)
+## Repair and passwords
 
-### Step 3: Run Installer
+Run `ScintSetup.exe` again and choose **Repair**. Repair replaces the application files and the
+updater and keeps your `.env` settings, stored passwords, encryption key and database. On the
+Repair page:
 
-#### Option A: PowerShell Script
+- **View or Reset Passwords** shows or resets the Settings password and the database passwords.
+- **Copy Diagnostics** copies a report to send to Scint support.
 
-1. Open PowerShell (Right-click Start → Windows PowerShell)
-2. Navigate to download folder:
-   ```powershell
-   cd Downloads
-   ```
-3. Run installer with your token:
-   ```powershell
-   .\download_and_install.ps1 -GitHubToken "ghp_your_token_here"
-   ```
+## When something goes wrong
 
-#### Option B: Batch File
+| Problem | What to do |
+| --- | --- |
+| Setup fails | Read the installer log in `C:\ProgramData\RFQ Application Setup\installer.log` (or `%LOCALAPPDATA%\RFQ Application Setup\` if that folder can't be written). Use **Copy Diagnostics** on the Repair page. |
+| License or download errors | Check HTTPS access to `license-api.scint.ai` and `downloads.scint.ai`, and that no proxy inspects TLS on those hosts. |
+| The app won't open | Check the services `RFQapplication`, `RFQUpdaterService` and `RFQPostgreSQL` in `services.msc`, and the logs in `<install folder>\logs`. Then run Repair. |
+| Other PCs can't connect | Allow inbound TCP 8000 on this PC (the installer adds the rule `RFQ-Application-HTTPS`). |
+| Settings says there is no Settings password, or it can't be read | Sign in as an admin, or run Repair and use **View or Reset Passwords**. |
+| "Too many wrong passwords" | Wait 15 minutes; five wrong tries lock that browser out for 15 minutes. |
 
-1. Double-click `install.bat`
-2. You'll be prompted for GitHub token
-3. Follow on-screen instructions
+## Uninstall
 
-### Step 4: Launch Application
-
-After installation completes:
-- Launch from desktop shortcut: **RFQ Application**
-- Or run from: `%LOCALAPPDATA%\RFQApplication\RFQ_Application.exe`
-
-### Step 5: First-Time Setup
-
-1. Application will start and open in your browser
-2. Follow the setup wizard
-3. Database will be created automatically
-4. Default credentials will be provided
-
-## Updating the Application
-
-### Automatic Updates (Recommended)
-
-1. Open RFQ Application
-2. Go to **Settings** → **System Updates**
-3. Click **"Check for Updates"**
-4. If updates available, click **"Update"**
-5. Wait for download and installation
-6. Application will restart automatically
-
-### Manual Update
-
-If automatic update fails, re-run the installer with a newer version.
-
-## Troubleshooting
-
-### Installation Fails
-
-**Problem**: "PowerShell execution policy" error
-**Solution**: 
-```powershell
-Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy Bypass
-```
-
-**Problem**: "Not enough disk space"
-**Solution**: Free up at least 4 GB on your drive
-
-**Problem**: "Failed to download" error
-**Solution**: 
-- Check internet connection
-- Allow HTTPS access to `license-api.scint.ai` and `downloads.scint.ai`
-- Re-run activation with the license key if this device was replaced or restored
-- Try again in a few minutes
-
-### Application Won't Start
-
-1. Check logs in: `%LOCALAPPDATA%\RFQApplication\logs\`
-2. Try running as Administrator
-3. Check antivirus isn't blocking the .exe
-4. Reinstall application
-
-### Updates Not Working
-
-**Problem**: "Unknown" version shown
-**Solution**: 
-1. Open `%LOCALAPPDATA%\RFQApplication\.env`
-2. Check `RFQ_UPDATER_SOURCE=aws` and `RFQ_LICENSE_BROKER_URL=https://license-api.scint.ai`
-3. Restart application
-
-**Problem**: Update download fails
-**Solution**:
-1. Check connectivity to `license-api.scint.ai` and `downloads.scint.ai`
-2. Reactivate the device if the activation was revoked or its local state was lost
-3. Try manual update (re-run installer)
-
-## Uninstalling
-
-1. Close RFQ Application
-2. Delete folder: `%LOCALAPPDATA%\RFQApplication`
-3. Delete desktop shortcut (if exists)
-4. Remove PostgreSQL database (if installed separately):
-   ```sql
-   DROP DATABASE rfq_db;
-   ```
-
-## Support
-
-- Documentation: See `README_Windows.md` in installation folder
-- Installation Issues: https://github.com/lama-ai-RFQ/RFQinstallation/issues
-- Application Issues: Check application logs
-
-## Advanced Options
-
-### Custom Installation Path
-
-```powershell
-.\download_and_install.ps1 -InstallPath "C:\MyApps\RFQ" -GitHubToken "ghp_xxx"
-```
-
-### Silent Installation (No Prompts)
-
-```powershell
-.\download_and_install.ps1 -GitHubToken "ghp_xxx" -Confirm:$false
-```
-
-### Offline Installation
-
-1. Download installer ZIP from: https://github.com/lama-ai-RFQ/RFQinstallation/releases/latest
-2. Extract to desired location
-3. Create `.env` file with GitHub token
-4. Run `RFQ_Application.exe`
-
-## Security Notes
-
-- ✅ GitHub PAT is stored locally on your computer only
-- ✅ PAT is never transmitted except to GitHub for updates
-- ✅ Keep your PAT private (don't share it)
-- ✅ You can revoke PAT anytime at: https://github.com/settings/tokens
-- ⚠️ Don't commit `.env` file to any repository
-
-## FAQ
-
-**Q: Do I need a GitHub account?**
-A: Yes, you need a GitHub account to generate a Personal Access Token for updates.
-
-**Q: Is this free?**
-A: Installation is free. Check application license for usage terms.
-
-**Q: Can I install on multiple computers?**
-A: Yes, use the same installer on each computer. You can use the same GitHub PAT or generate separate ones.
-
-**Q: How often are updates released?**
-A: Check the updates page or enable automatic update notifications in the application.
-
-**Q: What if I lose my GitHub token?**
-A: Generate a new one and update the `.env` file in your installation directory.
-
+Use **Settings → Apps → RFQ Application → Uninstall** in Windows. Uninstall removes the
+application and stops its database. Your settings, documents and database files stay in the
+install folder unless you tick *Also delete the database and all its data*.
