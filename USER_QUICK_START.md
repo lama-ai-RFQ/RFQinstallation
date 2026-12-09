@@ -30,6 +30,27 @@ No GitHub account or token is needed.
 6. On the last page, keep *Launch RFQ Application* ticked. The app opens in your browser at
    `https://localhost:8000`. Other PCs use `https://<this-pc-name>:8000`.
 
+### Install without the wizard
+
+For a scripted install (a remote shell, a deployment tool), give the wizard's answers as options
+from an administrator PowerShell:
+
+```powershell
+$p = Start-Process .\ScintSetup.exe -Wait -PassThru -NoNewWindow -ArgumentList `
+  '--unattended', '--license-key-file', 'C:\setup\license.txt', '--settings-password-file', 'C:\setup\settings-password.txt'
+$p.ExitCode   # 0 installed, 1 failed (the reason and the log's path are printed), 2 wrong options
+```
+
+- `--license-key-file`: the license file as you received it. `--settings-password-file`: a file
+  holding only the Settings password. Both are read from files so they never appear in the
+  process list; delete or protect the files afterwards.
+- It installs RFQ Application as a Windows service running as Local System, keeps its passwords
+  in the install folder's `.env`, and does not open a browser.
+- Options: `--install-path <folder>`, `--mode service|standalone`, `--update-channel <channel>`,
+  `--server-url <url>`, `--no-desktop-shortcut`, `--no-network-access` (leave the firewall
+  closed), `--stop-running-processes` (stop programs holding install files instead of failing).
+  `ScintSetup.exe --unattended` alone prints them all.
+
 ## Updates
 
 The app checks for updates on its own. Install them from **Settings → System → Updates**, or turn

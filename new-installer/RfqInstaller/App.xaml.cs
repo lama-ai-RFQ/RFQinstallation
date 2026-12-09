@@ -19,6 +19,23 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
         TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
         base.OnStartup(e);
+        if (Core.Orchestration.UnattendedOptions.Requested(e.Args))
+        {
+            _unattended = true;
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            _ = RunUnattendedAsync(e.Args);
+            return;
+        }
+
+        new MainWindow().Show();
+    }
+
+    private bool _unattended;
+
+    private async Task RunUnattendedAsync(string[] args)
+    {
+        var exitCode = await UnattendedInstall.RunAsync(args);
+        Shutdown(exitCode);
     }
 
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
@@ -51,6 +68,14 @@ public partial class App : Application
             }
 
             var logPath = InstallerLog.Write(context, exception);
+            if (_unattended)
+            {
+                Console.Error.WriteLine($"Install failed: {InstallerLog.FormatUserDetail(exception)}");
+                Console.Error.WriteLine($"Details: {logPath}");
+                Shutdown(1);
+                return;
+            }
+
             try
             {
                 AppDialog.Inform(
