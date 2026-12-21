@@ -143,6 +143,7 @@ public partial class InstallingPage : UserControl
         Mode = _state.Mode == Models.InstallMode.WindowsService ? CoreInstallMode.WindowsService : CoreInstallMode.Standalone,
         RepairDatabase = _state.RepairDatabase,
         CleanupAfterInstall = _state.CleanupAfterInstall,
+        SignedInUserSid = _state.SignedInUserSid,
         SignedInUserDesktop = _state.SignedInUserDesktop,
     };
 

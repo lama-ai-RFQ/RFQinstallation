@@ -390,6 +390,11 @@ public class InstallOrchestrator
             }
 
             progress.Report(new InstallStepProgress("Restoring license configuration", 0.65, null));
+            // Installs from before Setup granted this can't check for updates without administrator rights.
+            foreach (var account in RepairedAppAccounts(plan, ExistingInstallDetector.ReadServiceAccount))
+            {
+                GrantLicenseAccess(account, WindowsDpapiCredentialStore.DefaultFolder);
+            }
             var license = readiness.License!;
             UserConfigWriter.WriteLicense(
                 plan.InstallPath,
@@ -932,8 +937,10 @@ public class InstallOrchestrator
     private static string ServiceAccountName(InstallPlan plan) =>
         plan.ServiceAccountName ?? $"{Environment.UserDomainName}\\{Environment.UserName}";
 
-    private static SecurityIdentifier SignedInSid(InstallPlan plan) =>
-        plan.SignedInUserSid is { Length: > 0 } sid ? new SecurityIdentifier(sid) : AccountIdentity.CurrentSid();
+    private static SecurityIdentifier SignedInSid(InstallPlan plan) => SignedInSid(plan.SignedInUserSid);
+
+    private static SecurityIdentifier SignedInSid(string? signedInUserSid) =>
+        signedInUserSid is { Length: > 0 } sid ? new SecurityIdentifier(sid) : AccountIdentity.CurrentSid();
 
     /// <summary>
     /// The account the app runs as writes its logs, data and updates in the install folder. Under
@@ -948,7 +955,36 @@ public class InstallOrchestrator
         }
 
         FolderAccess.Grant(installPath, FileSystemRights.Modify, new[] { account });
+        GrantLicenseAccess(account, WindowsDpapiCredentialStore.DefaultFolder);
     }
+
+    /// <summary>
+    /// The app locks and rewrites the device activation each time it contacts the license server.
+    /// Setup creates that folder as an administrator, and Windows lets other accounts only read the
+    /// files in it: without this, an app that runs without administrator rights can't check its
+    /// license or find updates.
+    /// </summary>
+    internal static void GrantLicenseAccess(SecurityIdentifier? account, string licenseFolder)
+    {
+        if (account is null || account.Equals(AccountIdentity.LocalSystem))
+        {
+            return;
+        }
+
+        Directory.CreateDirectory(licenseFolder);
+        FolderAccess.Grant(licenseFolder, FileSystemRights.Modify, new[] { account });
+    }
+
+    /// <summary>The accounts an existing install runs as: its services' accounts, or the signed-in user when standalone.</summary>
+    internal static IReadOnlyList<SecurityIdentifier> RepairedAppAccounts(
+        RepairPlan plan, Func<string, string?> readServiceAccount) =>
+        plan.Mode == InstallMode.Standalone
+            ? [SignedInSid(plan.SignedInUserSid)]
+            : new[] { AppServiceName, UpdaterServiceName }
+                .Select(service => AccountIdentity.TryResolve(readServiceAccount(service)))
+                .OfType<SecurityIdentifier>()
+                .Distinct()
+                .ToList();
 
     private async Task RegisterServicesAsync(InstallPlan plan, string mainExePath, CancellationToken cancellationToken)
     {

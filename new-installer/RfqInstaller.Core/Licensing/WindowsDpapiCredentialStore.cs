@@ -60,10 +60,13 @@ public sealed class WindowsDpapiCredentialStore : ILicenseCredentialStore
     private readonly string _lockPath;
     private readonly SemaphoreSlim _processLock = new(1, 1);
 
+    /// <summary>The activation's folder. The app uses it too (rfq_license_client/storage.py), as the account it runs as.</summary>
+    public static string DefaultFolder => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "RFQ");
+
     public WindowsDpapiCredentialStore(string? path = null)
     {
-        var programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
-        _path = path ?? Path.Combine(programData, "RFQ", "license-client.dat");
+        _path = path ?? Path.Combine(DefaultFolder, "license-client.dat");
         _lockPath = _path + ".lock";
     }
 
