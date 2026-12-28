@@ -17,6 +17,8 @@
                 You'll activate your license, choose how the application should run, and pick an
                 install location before we get everything set up.
             </TextBlock>
+            <TextBlock x:Name="KeptDataText" Style="{StaticResource PageSubtitleStyle}" Margin="0,16,0,0"
+                       Visibility="Collapsed"/>
             <TextBlock Text="Click Get Started to begin." Style="{StaticResource PageSubtitleStyle}" Margin="0,24,0,0"/>
         </StackPanel>
 

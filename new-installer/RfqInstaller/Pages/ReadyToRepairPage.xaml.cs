@@ -69,11 +69,13 @@ public partial class ReadyToRepairPage : UserControl, IWizardPage
 
     private void ShowReadiness()
     {
-        DatabaseSummary.Text = !_readiness.HasBundledDatabase
-            ? "Kept. This install uses a separate PostgreSQL server, which repair doesn't touch."
-            : _state.RepairDatabase
-                ? "Kept. Its PostgreSQL service is restarted, then the database, rfq_user login and permissions are checked."
-                : "Kept. Its PostgreSQL service is restarted as it is.";
+        DatabaseSummary.Text = _readiness.DatabaseMissing
+            ? "Missing"
+            : !_readiness.HasBundledDatabase
+                ? "Kept. This install uses a separate PostgreSQL server, which repair doesn't touch."
+                : _state.RepairDatabase
+                    ? "Kept. Its PostgreSQL service is restarted, then the database, rfq_user login and permissions are checked."
+                    : "Kept. Its PostgreSQL service is restarted as it is.";
 
         if (_readiness.CanRepair)
         {

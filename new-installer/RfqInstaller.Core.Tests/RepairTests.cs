@@ -52,6 +52,40 @@ public sealed class ExistingInstallDetectorTests : IDisposable
         Assert.Equal(installed, found.InstallPath);
         Assert.Equal(InstallMode.Standalone, found.Mode);
         Assert.Null(found.ServiceAccountName);
+        Assert.False(found.Uninstalled);
+    }
+
+    [Fact]
+    public void WhatAnUninstallKeptIsNotAnInstallToRepair()
+    {
+        var kept = CreateKeptSettings("kept");
+
+        var found = ExistingInstallDetector.Select(new[] { kept }, appServiceDirectory: null, serviceAccount: null);
+
+        Assert.NotNull(found);
+        Assert.Equal(kept, found.InstallPath);
+        Assert.True(found.Uninstalled);
+    }
+
+    [Fact]
+    public void AnInstallIsFoundBeforeWhatAnUninstallKeptElsewhere()
+    {
+        var kept = CreateKeptSettings("kept");
+        var installed = CreateInstall("installed");
+
+        var found = ExistingInstallDetector.Select(new[] { kept, installed }, appServiceDirectory: null, serviceAccount: null);
+
+        Assert.Equal(installed, found!.InstallPath);
+        Assert.False(found.Uninstalled);
+    }
+
+    [Fact]
+    public void ADamagedInstallWithoutItsProgramIsStillOfferedRepair()
+    {
+        var damaged = CreateKeptSettings("damaged");
+
+        Assert.False(ExistingInstallDetector.Select(new[] { damaged }, appServiceDirectory: damaged, @".\admin")!.Uninstalled);
+        Assert.False(ExistingInstallDetector.Select(new[] { damaged }, null, null, uninstallLocation: damaged + "\\")!.Uninstalled);
     }
 
     [Fact]
@@ -116,6 +150,13 @@ public sealed class ExistingInstallDetectorTests : IDisposable
     }
 
     private string CreateInstall(string name)
+    {
+        var path = CreateKeptSettings(name);
+        File.WriteAllText(Path.Combine(path, "RFQ_Application.exe"), "");
+        return path;
+    }
+
+    private string CreateKeptSettings(string name)
     {
         var path = CreateDir(name);
         File.WriteAllText(Path.Combine(path, ".env"), "LICENSE_KEY=x\n");
@@ -209,6 +250,20 @@ public sealed class RepairPreflightTests : IDisposable
         Assert.Equal("customer", readiness.UpdateChannel);
         Assert.Equal(InstallPlan.DefaultBrokerUrl, readiness.BrokerUrl);
         Assert.DoesNotContain(readiness.Problems, p => p.Contains("password"));
+    }
+
+    [Fact]
+    public void AnInstallThatLostItsDatabaseIsNotRepaired()
+    {
+        WriteEnv("LICENSE_KEY=RFQ.not.valid");
+        Directory.CreateDirectory(Path.Combine(_installPath, "pgsql", "bin"));
+        File.WriteAllText(Path.Combine(_installPath, "pgsql", "bin", "pg_ctl.exe"), "");
+
+        var readiness = RepairPreflight.Check(_installPath, checkDatabase: false);
+
+        Assert.False(readiness.CanRepair);
+        Assert.True(readiness.DatabaseMissing);
+        Assert.Contains(readiness.Problems, p => p.Contains("database is missing"));
     }
 
     [Fact]

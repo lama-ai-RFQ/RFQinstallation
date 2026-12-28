@@ -15,7 +15,8 @@ public record RepairReadiness(
     bool HasBundledDatabase,
     string? SuperUserPassword,
     string? AppUserPassword,
-    IReadOnlyList<string> Problems)
+    IReadOnlyList<string> Problems,
+    bool DatabaseMissing = false)
 {
     public bool CanRepair => Problems.Count == 0;
 }
@@ -27,7 +28,8 @@ public record RepairReadiness(
 /// <paramref name="checkDatabase"/> is set and the install has its own private Postgres in pgdata.
 /// Without the database check, repair only restarts that Postgres as it is, which needs no
 /// password. Installs without pgdata (the legacy installer used a system-wide Postgres) never need
-/// database credentials, because repair leaves that database alone.
+/// database credentials, because repair leaves that database alone. An install with its own Postgres
+/// program but no pgdata has lost its database: repair can't bring that back, so it is refused.
 /// </summary>
 public static class RepairPreflight
 {
@@ -67,6 +69,13 @@ public static class RepairPreflight
             : InstallPlan.DefaultBrokerUrl;
 
         var hasBundledDatabase = PostgresProvisioner.IsAlreadyInitialized(installPath);
+        var databaseMissing = !hasBundledDatabase && File.Exists(Path.Combine(installPath, "pgsql", "bin", "pg_ctl.exe"));
+        if (databaseMissing)
+        {
+            problems.Add($"The database is missing from {installPath} (its pgdata folder), and Repair can't bring it back. " +
+                         "Go back and choose Install with new settings to set up a new database.");
+        }
+
         string? superUserPassword = null;
         string? appUserPassword = null;
         if (hasBundledDatabase && checkDatabase)
@@ -84,7 +93,8 @@ public static class RepairPreflight
             hasBundledDatabase,
             superUserPassword,
             appUserPassword,
-            problems);
+            problems,
+            databaseMissing);
     }
 
     private static string? RequireCredential(

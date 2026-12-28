@@ -6,8 +6,10 @@ using RfqInstaller.Core.Networking;
 namespace RfqInstaller.Core.Orchestration;
 
 /// <summary>
-/// Removes the application binaries and services. Keeps the database and its engine available
-/// for recovery by default. Deleting the database requires the user's explicit opt-in.
+/// Removes the application, its services and what it downloaded. By default the settings, documents and
+/// database stay, with the database's engine, so that a new install goes on with them. Deleting them
+/// (<c>deleteDatabase</c>) requires the user's explicit opt-in, and then the license key and stored
+/// passwords go too. The database backups are always kept.
 /// </summary>
 public class UninstallOrchestrator
 {
@@ -35,6 +37,9 @@ public class UninstallOrchestrator
                 await nssm.RemoveAsync("RFQUpdaterService", cancellationToken).ConfigureAwait(false);
             }
         }
+
+        progress.Report("Closing RFQ Application...");
+        CloseApplication(installPath);
 
         progress.Report("Releasing this computer's license...");
         LicenseReleased = await ReleaseLicenseAsync(installPath, cancellationToken).ConfigureAwait(false);
@@ -74,8 +79,18 @@ public class UninstallOrchestrator
             File.Delete(shortcutPath);
         }
         Desktop.DesktopAppSetup.Remove();
+        Certificates.CertificateTrust.TryRemove(installPath);
 
         progress.Report("Removing installed files...");
+        if (Directory.Exists(installPath))
+        {
+            InstalledFiles.RemoveReplaceable(installPath);
+            if (deleteDatabase)
+            {
+                InstalledFiles.RemoveData(installPath);
+                Security.StoredCredentialsResolver.DeleteStored();
+            }
+        }
         RemoveApplicationFiles(installPath);
 
         progress.Report("Removing Add/Remove Programs entry...");
@@ -109,34 +124,37 @@ public class UninstallOrchestrator
         }
     }
 
-    // The selected install folder can also contain databases, configuration and customer
-    // documents. Only remove known app binaries and their runtime. The UI removes its own exe.
+    // An install that runs only while it is open has no service to stop: the app and its server may be
+    // open now and would hold their files. PostgreSQL is left to its service, which stops it cleanly.
+    private static void CloseApplication(string installPath)
+    {
+        var databaseEngine = Path.Combine(installPath, "pgsql");
+        Processes.InstallDirectoryProcesses.Stop(
+            Processes.InstallDirectoryProcesses.Find(installPath)
+                .Where(process => !Processes.InstallDirectoryProcesses.IsUnderInstallDirectory(process.Path, databaseEngine)));
+    }
+
+    /// <summary>The database backups that stay in the install folder whatever is chosen, or null.</summary>
+    public static string? KeptBackups(string installPath) => InstalledFiles.BackupsFolder(installPath);
+
+    // Only the app's binaries and their runtime. The UI removes its own exe.
     internal static void RemoveApplicationFiles(string installPath)
     {
-        if (!Directory.Exists(installPath))
-            return;
-        string[] files = [ "RFQ_Application.exe", Desktop.DesktopAppSetup.ExecutableName,
-            Releases.ReleaseUpdaterArtifact.InstalledFileName, "nssm.exe", "local_manifest.json" ];
-        foreach (var name in files)
-            File.Delete(Path.Combine(installPath, name));
-        foreach (var name in new[] { "_internal", "native-code" })
-        {
-            var path = Path.Combine(installPath, name);
-            if (Directory.Exists(path))
-                Directory.Delete(path, recursive: true);
-        }
+        if (Directory.Exists(installPath))
+            InstalledFiles.RemoveProgram(installPath);
     }
 
     public static Process ScheduleUninstallerDeletion(string installPath, int processId)
     {
-        // Windows locks the running exe. The helper only deletes that file, even when
-        // the user chose to delete the database. Pass the path as data, outside the command.
+        // Windows locks the running exe. The helper only deletes that file, and the install folder
+        // if nothing is left in it. Pass the paths as data, outside the command.
         var startInfo = new ProcessStartInfo
         {
             FileName = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
             ArgumentList = { "-NoProfile", "-NonInteractive", "-Command",
                 "Wait-Process -Id $env:RFQ_UNINSTALL_PID -ErrorAction SilentlyContinue; " +
-                "[IO.File]::Delete($env:RFQ_UNINSTALL_EXE)" },
+                "$ErrorActionPreference = 'Stop'; [IO.File]::Delete($env:RFQ_UNINSTALL_EXE); " +
+                "if (!(Get-ChildItem -LiteralPath $env:RFQ_UNINSTALL_DIR -Force)) { [IO.Directory]::Delete($env:RFQ_UNINSTALL_DIR) }" },
             WorkingDirectory = Environment.SystemDirectory,
             UseShellExecute = false,
             CreateNoWindow = true,
@@ -144,6 +162,7 @@ public class UninstallOrchestrator
         };
         startInfo.Environment["RFQ_UNINSTALL_PID"] = processId.ToString();
         startInfo.Environment["RFQ_UNINSTALL_EXE"] = Path.Combine(installPath, "RfqInstaller.Uninstall.exe");
+        startInfo.Environment["RFQ_UNINSTALL_DIR"] = installPath;
         return Process.Start(startInfo) ?? throw new IOException("Could not start uninstaller cleanup.");
     }
 }

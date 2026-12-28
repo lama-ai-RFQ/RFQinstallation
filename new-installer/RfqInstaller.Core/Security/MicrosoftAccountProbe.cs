@@ -25,6 +25,17 @@ public static class MicrosoftAccountProbe
         return TryGetInternetIdentity(localUserName, out _) || Emails().Any();
     }
 
+    /// <summary>
+    /// The Microsoft account this local user signs in with, if any. Only the signed-in user's own
+    /// registry can name one that Windows itself does not report.
+    /// </summary>
+    public static IReadOnlyList<string> EmailsFor(string localUserName)
+    {
+        if (TryGetInternetIdentity(localUserName, out var principal) && !string.IsNullOrWhiteSpace(principal))
+            return [principal.Trim()];
+        return string.Equals(localUserName, LocalSamName(), StringComparison.OrdinalIgnoreCase) ? Emails() : [];
+    }
+
     public static IReadOnlyList<string> Emails()
     {
         var emails = new List<string>();

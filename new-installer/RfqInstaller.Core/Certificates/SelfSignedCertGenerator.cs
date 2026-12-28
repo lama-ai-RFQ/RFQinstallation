@@ -30,6 +30,9 @@ public static class SelfSignedCertGenerator
             HashAlgorithmName.SHA256,
             RSASignaturePadding.Pkcs1);
 
+        // Setup makes this computer trust the certificate (CertificateTrust): it must not be able to issue others.
+        request.CertificateExtensions.Add(
+            new X509BasicConstraintsExtension(certificateAuthority: false, hasPathLengthConstraint: false, 0, critical: true));
         request.CertificateExtensions.Add(
             new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment, critical: true));
         request.CertificateExtensions.Add(

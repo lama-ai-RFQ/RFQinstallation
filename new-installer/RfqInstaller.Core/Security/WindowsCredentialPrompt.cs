@@ -24,14 +24,16 @@ public static class WindowsCredentialPrompt
     private const int WtsCurrentSession = -1;
     private const int WtsUserName = 5;
     private const int ErrorCancelled = 1223;
-    private const int ErrorLogonFailure = 1326;
     private const int Logon32LogonInteractive = 2;
     private const int Logon32LogonNetwork = 3;
     private const int Logon32LogonBatch = 4;
     private const int Logon32LogonService = 5;
     private const int Logon32LogonNetworkCleartext = 8;
     private const int Logon32ProviderDefault = 0;
-    private const int Logon32ProviderWinNt50 = 3;
+    private static readonly int[] LogonTypes =
+    [
+        Logon32LogonInteractive, Logon32LogonService, Logon32LogonNetworkCleartext, Logon32LogonBatch, Logon32LogonNetwork,
+    ];
     private const int MaxUserName = 513;
     private const int MaxDomain = 337;
     private const int MaxPassword = 512;
@@ -42,10 +44,10 @@ public static class WindowsCredentialPrompt
             ? CurrentLogonName()
             : suggestedAccount);
 
-        var previousFailed = false;
+        var previousError = WindowsLogonCheck.Accepted;
         while (true)
         {
-            var entered = PromptOnce(ownerHwnd, account, previousFailed);
+            var entered = PromptOnce(ownerHwnd, account, previousError);
             if (entered is null)
             {
                 return null;
@@ -61,19 +63,17 @@ public static class WindowsCredentialPrompt
             }
 
             DiagnoseFailedLogon(entered, logonError);
-            previousFailed = true;
+            previousError = logonError;
         }
     }
 
-    private static WindowsAccountCredentials? PromptOnce(IntPtr ownerHwnd, string account, bool previousFailed)
+    private static WindowsAccountCredentials? PromptOnce(IntPtr ownerHwnd, string account, int previousError)
     {
         var info = new CredUiInfo
         {
             cbSize = Marshal.SizeOf<CredUiInfo>(),
             hwndParent = ownerHwnd,
-            pszMessageText = previousFailed
-                ? $"The password was not accepted. Enter the Windows password for {account} (not a PIN)."
-                : $"Enter the Windows password for {account} (not a PIN).",
+            pszMessageText = WindowsLogonCheck.PromptMessage(account, previousError),
             pszCaptionText = "Windows Security",
             hbmBanner = IntPtr.Zero,
         };
@@ -122,51 +122,40 @@ public static class WindowsCredentialPrompt
 
     internal static bool TryValidateLogon(WindowsAccountCredentials credentials, out int win32Error)
     {
-        win32Error = ErrorLogonFailure;
         SplitAccount(credentials.AccountName, out var domain, out var user);
 
         var expectedSid = AccountIdentity.TryResolve(ToServiceAccountName(credentials.AccountName));
         if (expectedSid is null)
-            return false;
-
-        foreach (var logonType in new[]
-                 {
-                     Logon32LogonInteractive,
-                     Logon32LogonService,
-                     Logon32LogonNetworkCleartext,
-                     Logon32LogonBatch,
-                     Logon32LogonNetwork,
-                 })
         {
-            foreach (var provider in new[] { Logon32ProviderDefault, Logon32ProviderWinNt50 })
-            {
-                foreach (var (tryDomain, tryUser) in LogonIdentities(domain, user))
-                {
-                    if (LogonUser(tryUser, tryDomain, credentials.Password, logonType, provider, out var token))
-                    {
-                        try
-                        {
-                            using var identity = new WindowsIdentity(token);
-                            if (identity.User?.Equals(expectedSid) != true)
-                                continue;
-                            if (!IsAdministrator(identity))
-                                throw new UnauthorizedAccessException(UpdaterAccountRequirement);
-
-                            win32Error = 0;
-                            return true;
-                        }
-                        finally
-                        {
-                            CloseHandle(token);
-                        }
-                    }
-
-                    win32Error = Marshal.GetLastWin32Error();
-                }
-            }
+            win32Error = WindowsLogonCheck.NoSuchAccount;
+            return false;
         }
 
-        return false;
+        var microsoftEmails = domain.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase)
+            ? MicrosoftAccountProbe.EmailsFor(user)
+            : [];
+        win32Error = WindowsLogonCheck.Run(
+            WindowsLogonCheck.Identities(domain, user, microsoftEmails), LogonTypes, SignIn);
+        return win32Error == WindowsLogonCheck.Accepted;
+
+        int SignIn(string? tryDomain, string tryUser, int logonType)
+        {
+            if (!LogonUser(tryUser, tryDomain, credentials.Password, logonType, Logon32ProviderDefault, out var token))
+                return Marshal.GetLastWin32Error();
+            try
+            {
+                using var identity = new WindowsIdentity(token);
+                if (identity.User?.Equals(expectedSid) != true)
+                    return WindowsLogonCheck.LogonFailure;
+                if (!IsAdministrator(identity))
+                    throw new UnauthorizedAccessException(UpdaterAccountRequirement);
+                return WindowsLogonCheck.Accepted;
+            }
+            finally
+            {
+                CloseHandle(token);
+            }
+        }
     }
 
     private static bool IsAdministrator(WindowsIdentity identity)
@@ -192,39 +181,6 @@ public static class WindowsCredentialPrompt
     [DllImport("advapi32.dll", SetLastError = true)]
     private static extern bool GetTokenInformation(
         IntPtr token, int informationClass, out IntPtr information, int length, out int returned);
-
-    private static IEnumerable<(string? Domain, string User)> LogonIdentities(string domain, string user)
-    {
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        bool Take(string? tryDomain, string tryUser)
-        {
-            return !string.IsNullOrEmpty(tryUser) && seen.Add($"{tryDomain ?? "<null>"}\\{tryUser}");
-        }
-
-        foreach (var tryDomain in new[] { domain, ".", Environment.MachineName, "MicrosoftAccount" })
-        {
-            if (string.IsNullOrEmpty(tryDomain) || !Take(tryDomain, user))
-            {
-                continue;
-            }
-
-            yield return (tryDomain, user);
-        }
-
-        foreach (var email in MicrosoftAccountProbe.Emails())
-        {
-            if (Take("MicrosoftAccount", email))
-            {
-                yield return ("MicrosoftAccount", email);
-            }
-
-            if (Take(null, email))
-            {
-                yield return (null, email);
-            }
-        }
-    }
 
     /// <summary>
     /// Pack the local Windows user for the dialog. MicrosoftAccount\email is only used

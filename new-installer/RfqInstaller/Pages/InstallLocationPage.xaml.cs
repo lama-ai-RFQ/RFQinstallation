@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
 using RfqInstaller.Core.Config;
+using RfqInstaller.Dialogs;
 using RfqInstaller.Models;
 
 namespace RfqInstaller.Pages;
@@ -54,6 +55,11 @@ public partial class InstallLocationPage : UserControl, IWizardPage
             return false;
         }
 
-        return true;
+        return DiskSpace.Shortage(_state.InstallPath) is not { } shortage || AppDialog.Confirm(
+            Window.GetWindow(this),
+            "Not enough free disk space",
+            shortage + " Free some space or choose another drive. If you continue, the installation may stop partway.",
+            confirmText: "Continue Anyway",
+            dismissText: "Go Back");
     }
 }

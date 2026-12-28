@@ -8,8 +8,7 @@ public record StoredCredential(string DisplayName, string EnvKey, string? Value,
 /// Resolves the current value of each installer-managed secret regardless of which store actually
 /// holds it, for a single "view stored credentials" experience: Credential Manager if that's what
 /// was chosen (and the service account can actually use it), or the plaintext value already sitting
-/// in `.env` otherwise (the customer's explicit, accepted alternative). Read-only; never writes
-/// anything.
+/// in `.env` otherwise (the customer's explicit, accepted alternative). Resolving is read-only.
 /// </summary>
 public static class StoredCredentialsResolver
 {
@@ -19,6 +18,16 @@ public static class StoredCredentialsResolver
         ("RFQ database user (rfq_user)", "RFQ_USER_PASSWORD", "RFQApplication_RFQ_USER_PASSWORD"),
         ("Settings page password", "SETTINGS_PASSWORD", "RFQApplication_SETTINGS_PASSWORD"),
     };
+
+    /// <summary>
+    /// Uninstall with its data: removes the passwords from Windows Credential Manager. They are private to
+    /// the account that installed, so another account's uninstall finds none to remove.
+    /// </summary>
+    public static void DeleteStored()
+    {
+        foreach (var (_, _, credentialManagerTarget) in Entries)
+            CredentialManagerWriter.TryDelete(credentialManagerTarget);
+    }
 
     public static List<StoredCredential> ResolveAll(string installPath)
     {

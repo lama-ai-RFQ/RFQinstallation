@@ -73,6 +73,7 @@ public partial class ReadyToInstallPage : UserControl, IWizardPage
         }
     }
 
+    /// <summary>Its last four characters after a few stars: a key is hundreds of characters long, wider than the page.</summary>
     internal static string MaskLicenseKey(string key)
     {
         if (key.Length <= 4)
@@ -80,7 +81,7 @@ public partial class ReadyToInstallPage : UserControl, IWizardPage
             return key;
         }
 
-        return new string('*', key.Length - 4) + key[^4..];
+        return new string('*', Math.Min(key.Length - 4, 12)) + key[^4..];
     }
 
     public bool Validate() => true;

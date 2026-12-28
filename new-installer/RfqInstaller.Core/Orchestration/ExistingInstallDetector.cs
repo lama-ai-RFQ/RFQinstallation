@@ -6,19 +6,26 @@ using RfqInstaller.Core.Models;
 
 namespace RfqInstaller.Core.Orchestration;
 
-/// <summary>An RFQ Application install already on this machine, as found by <see cref="ExistingInstallDetector"/>.</summary>
+/// <summary>
+/// An RFQ Application install already on this machine, as found by <see cref="ExistingInstallDetector"/>.
+/// <paramref name="Uninstalled"/>: the application itself was removed and only what the uninstaller keeps
+/// (settings, and the database unless it was deleted) is still in the folder.
+/// </summary>
 public record ExistingInstallation(
     string InstallPath,
     InstallMode Mode,
     string? ServiceAccountName,
-    string? InstalledVersion);
+    string? InstalledVersion,
+    bool Uninstalled = false);
 
 /// <summary>
 /// Finds an existing install so the wizard can offer Repair. An install folder is any candidate
 /// folder holding an .env file. Candidates are checked in order: the RFQapplication service's NSSM
 /// AppDirectory, the folder the RFQPostgreSQL service runs from, the Add/Remove Programs entry, and
 /// the wizard's default path. This also finds older installations on another drive that have
-/// no uninstall registration. Detection is read-only.
+/// no uninstall registration. A folder the application was uninstalled from is found too, marked as such:
+/// there is nothing to repair in it, but a new install goes on with its settings and database.
+/// Detection is read-only.
 /// </summary>
 [SupportedOSPlatform("windows")]
 public static class ExistingInstallDetector
@@ -48,14 +55,17 @@ public static class ExistingInstallDetector
                 DefaultInstallPath,
             },
             appServiceDirectory,
-            serviceAccount);
+            serviceAccount,
+            uninstallLocation);
     }
 
     internal static ExistingInstallation? Select(
         IEnumerable<string?> candidates,
         string? appServiceDirectory,
-        string? serviceAccount)
+        string? serviceAccount,
+        string? uninstallLocation = null)
     {
+        ExistingInstallation? uninstalled = null;
         foreach (var candidate in candidates)
         {
             if (string.IsNullOrWhiteSpace(candidate))
@@ -69,8 +79,15 @@ public static class ExistingInstallDetector
                 continue;
             }
 
-            var isService = !string.IsNullOrWhiteSpace(appServiceDirectory) &&
-                            string.Equals(installPath, Normalize(appServiceDirectory), StringComparison.OrdinalIgnoreCase);
+            var isService = IsSameFolder(installPath, appServiceDirectory);
+            // A damaged install can lack its exe, so the service or the Installed Apps entry also shows it.
+            if (!isService && !IsSameFolder(installPath, uninstallLocation) &&
+                !File.Exists(Path.Combine(installPath, "RFQ_Application.exe")))
+            {
+                uninstalled ??= new ExistingInstallation(installPath, InstallMode.Standalone, null, null, Uninstalled: true);
+                continue;
+            }
+
             return new ExistingInstallation(
                 installPath,
                 isService ? InstallMode.WindowsService : InstallMode.Standalone,
@@ -78,8 +95,12 @@ public static class ExistingInstallDetector
                 ReadInstalledVersion(installPath));
         }
 
-        return null;
+        return uninstalled;
     }
+
+    private static bool IsSameFolder(string installPath, string? other) =>
+        !string.IsNullOrWhiteSpace(other) &&
+        string.Equals(installPath, Normalize(other), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// pg_ctl registers the service as <c>"{install}\pgsql\bin\pg_ctl.exe" runservice -N ... -D ...</c>;

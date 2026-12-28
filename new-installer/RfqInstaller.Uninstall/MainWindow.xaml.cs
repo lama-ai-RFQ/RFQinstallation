@@ -21,21 +21,24 @@ public partial class MainWindow : Window
 
     private async void UninstallButton_Click(object sender, RoutedEventArgs e)
     {
+        var installPath = AppContext.BaseDirectory.TrimEnd('\\');
+        var deleteDatabase = DeleteDatabaseCheck.IsChecked == true;
+        if (deleteDatabase && !ConfirmDeletingData(installPath))
+            return;
+
         OptionsPanel.IsEnabled = false;
         UninstallButton.IsEnabled = false;
         CancelButton.IsEnabled = false;
         StatusText.Visibility = Visibility.Visible;
         ProgressBar.Visibility = Visibility.Visible;
 
-        var installPath = AppContext.BaseDirectory.TrimEnd('\\');
-        var deleteDatabase = DeleteDatabaseCheck.IsChecked == true;
-
         var progress = new Progress<string>(msg => StatusText.Text = msg);
         var orchestrator = new UninstallOrchestrator();
 
         try
         {
-            await orchestrator.RunAsync(installPath, deleteDatabase, progress, CancellationToken.None);
+            // Closing programs and deleting files wait on the disk; keep the window responsive.
+            await Task.Run(() => orchestrator.RunAsync(installPath, deleteDatabase, progress, CancellationToken.None));
             if (orchestrator.LicenseReleased == false)
             {
                 MessageBox.Show(
@@ -62,5 +65,14 @@ public partial class MainWindow : Window
         }
 
         Application.Current.Shutdown();
+    }
+
+    private bool ConfirmDeletingData(string installPath)
+    {
+        var message = $"Permanently delete the database, documents, settings, license key and stored passwords in {installPath}?";
+        if (UninstallOrchestrator.KeptBackups(installPath) is { } backups)
+            message += Environment.NewLine + Environment.NewLine + $"The database backups in {backups} are kept.";
+        return MessageBox.Show(this, message, "Delete All Data?", MessageBoxButton.YesNo, MessageBoxImage.Warning,
+            MessageBoxResult.No) == MessageBoxResult.Yes;
     }
 }

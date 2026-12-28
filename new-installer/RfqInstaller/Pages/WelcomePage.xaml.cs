@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using RfqInstaller.Core.Database;
 using RfqInstaller.Core.Orchestration;
 using RfqInstaller.Models;
 
@@ -20,6 +21,15 @@ public partial class WelcomePage : UserControl
 
         if (existing is null)
         {
+            return;
+        }
+
+        if (existing.Uninstalled)
+        {
+            var kept = PostgresProvisioner.IsAlreadyInitialized(existing.InstallPath) ? "database and settings" : "settings";
+            KeptDataText.Text = $"RFQ Application was uninstalled from {existing.InstallPath}, and its {kept} were kept there. " +
+                                "Install to the same folder to go on using them.";
+            KeptDataText.Visibility = Visibility.Visible;
             return;
         }
 

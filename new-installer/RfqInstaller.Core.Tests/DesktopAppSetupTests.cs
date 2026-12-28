@@ -62,13 +62,27 @@ public sealed class DesktopAppSetupTests : IDisposable
     }
 
     [Fact]
-    public void KeysWithoutAValidSignatureKeepTheBrowser()
+    public void AnInstallThatRunsOnlyWhileItIsOpenUsesTheAppWhateverItsKey()
     {
-        // Only a signed Individual/Team key (with a Stripe subscription) switches to the app.
-        File.WriteAllText(Path.Combine(_root, DesktopAppSetup.ExecutableName), "");
+        // The app starts the server without a window; otherwise the user gets its console.
+        var exe = Path.Combine(_root, DesktopAppSetup.ExecutableName);
+        File.WriteAllText(exe, "");
         var configPath = Path.Combine(_root, "desktop.json");
 
         var result = DesktopAppSetup.Configure(_root, InstallMode.Standalone, "RFQ.not.signed", createShortcut: false, configPath);
+
+        Assert.Equal(exe, result);
+        Assert.Contains("RFQ_Application.exe", File.ReadAllText(configPath));
+    }
+
+    [Fact]
+    public void ServiceInstallsWithoutAnIndividualOrTeamKeyKeepTheBrowser()
+    {
+        // Only a signed Individual/Team key (with a Stripe subscription) switches a service install to the app.
+        File.WriteAllText(Path.Combine(_root, DesktopAppSetup.ExecutableName), "");
+        var configPath = Path.Combine(_root, "desktop.json");
+
+        var result = DesktopAppSetup.Configure(_root, InstallMode.WindowsService, "RFQ.not.signed", createShortcut: false, configPath);
 
         Assert.Null(result);
         Assert.False(File.Exists(configPath));

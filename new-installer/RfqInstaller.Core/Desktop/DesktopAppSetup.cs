@@ -6,9 +6,11 @@ namespace RfqInstaller.Core.Desktop;
 
 /// <summary>
 /// Individual and Team installs open Scint in its desktop app (Scint.exe, shipped in the app
-/// bundle) instead of the browser. The app reads %ProgramData%\Scint\desktop.json to find the
-/// server, to start it on standalone installs, and to trust the install's self-signed certificate.
-/// Enterprise installs, and app releases older than Scint.exe, keep opening the browser.
+/// bundle) instead of the browser. So does every install that runs only while it is open, whatever
+/// its license: something has to start and stop the server, and otherwise that is a console window.
+/// The app reads %ProgramData%\Scint\desktop.json to find the server, to start it on standalone
+/// installs, and to trust the install's self-signed certificate. Enterprise installs that run as a
+/// Windows service, and app releases older than Scint.exe, keep opening the browser.
 /// </summary>
 public static class DesktopAppSetup
 {
@@ -68,13 +70,14 @@ public static class DesktopAppSetup
     /// <summary>
     /// Points the install at Scint.exe: writes its config and the "Scint" desktop shortcut (replacing
     /// the old "RFQ Application" one). Returns Scint.exe's path, or null when this install keeps
-    /// the browser (Enterprise license, or a release without the desktop app).
+    /// the browser (an Enterprise license run as a Windows service, or a release without the desktop app).
     /// </summary>
     public static string? Configure(string installPath, InstallMode mode, string licenseKey, bool createShortcut,
         string? configPath = null, string? desktopDirectory = null)
     {
         var exe = ExecutablePath(installPath);
-        if (exe is null || !Licensing.LocalLicenseValidator.Validate(licenseKey).SelfServe)
+        if (exe is null ||
+            (mode != InstallMode.Standalone && !Licensing.LocalLicenseValidator.Validate(licenseKey).SelfServe))
         {
             return null;
         }

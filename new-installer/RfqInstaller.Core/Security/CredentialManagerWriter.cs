@@ -41,6 +41,12 @@ public static class CredentialManagerWriter
     [DllImport("advapi32.dll", EntryPoint = "CredWriteW", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern bool CredWrite([In] ref CREDENTIAL credential, uint flags);
 
+    [DllImport("advapi32.dll", EntryPoint = "CredDeleteW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool CredDelete(string targetName, uint type, uint flags);
+
+    /// <summary>Removes an entry of the current Windows user. False when there is none; never throws.</summary>
+    public static bool TryDelete(string targetName) => CredDelete(targetName, CRED_TYPE_GENERIC, 0);
+
     /// <summary>Returns true on success; never throws — callers should treat this as best-effort.</summary>
     public static bool TryWrite(string targetName, string userName, string password)
     {

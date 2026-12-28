@@ -3,8 +3,8 @@
 ## Before you start
 
 - Windows 10 or 11, 64-bit, with administrator rights on the PC.
-- About 40 GB free on a local drive (the AI model alone is about 30 GB). Don't install into a
-  OneDrive or other synced folder.
+- About 25 GB free on a local drive, half of it for the electronic parts database, and about 30 GB
+  more if you choose to download the AI model. Don't install into a OneDrive or other synced folder.
 - Your license key from Scint.
 - Internet access to `license-api.scint.ai` and `downloads.scint.ai` on HTTPS (port 443). The full
   allowlist is `NETWORK_REQUIREMENTS.md` in the RFQautomation repository; ask Scint for a copy.
@@ -20,15 +20,22 @@ No GitHub account or token is needed.
    - *Runs in the background (Windows service)*, recommended: starts with Windows and keeps
      running, so people on other computers can use it. It needs the password of the Windows
      account the service runs as.
-   - *Runs only while it is open*: for a single user on this PC.
+   - *Runs only while it is open*: for a single user on this PC. The Scint app starts RFQ Application
+     and stops it when you close it.
 4. **Create a Settings password.** It protects the Settings page and the updater's remote page.
    Use *Generate a secure password* and store it in your password manager: there is no default
    password.
 5. Choose the install folder (default `C:\Program Files\RFQ Application`) and whether to add a
-   desktop shortcut, check the summary, and install. The first installation downloads about 30 GB,
-   so it can take a while.
-6. On the last page, keep *Launch RFQ Application* ticked. The app opens in your browser at
-   `https://localhost:8000`. Other PCs use `https://<this-pc-name>:8000`.
+   desktop shortcut, check the summary, and install. Setup downloads about 6 GB (and the AI model, if
+   you chose it), so it can take a while. The app goes on preparing its parts database after Setup is done.
+6. On the last page, keep the box ticked to open the app: in your browser at `https://localhost:8000`,
+   or in the Scint app. Other PCs use `https://<this-pc-name>:8000`.
+
+Setup makes this PC trust the security certificate it creates for the app, so the browser opens it
+without a warning. Other PCs show "Your connection isn't private" until they trust it too: give
+`cert.pem` from the install folder to your IT department to add to *Trusted Root Certification
+Authorities*, or put your company's own `cert.pem` and `key.pem` in the install folder. The app renews
+its certificate once a year; then the other PCs need the new `cert.pem`.
 
 ### Install without the wizard
 
@@ -74,12 +81,18 @@ Repair page:
 | The app won't open | Check the services `RFQapplication`, `RFQUpdaterService` and `RFQPostgreSQL` in `services.msc`, and the logs in `<install folder>\logs`. Then run Repair. |
 | Other PCs can't connect, or can't sign in to email | Allow inbound TCP 8000, 8502 and 8503 on this PC. The installer's rule `RFQ-Application-HTTPS` does this when network access is on; Repair adds 8502 and 8503 to an older rule. |
 | Settings says there is no Settings password, or it can't be read | Sign in as an admin, or run Repair and use **View or Reset Passwords**. |
+| Setup says Windows has locked your account | Too many wrong Windows passwords. Wait about 10 minutes; until then the right one is refused too. |
 | "Too many wrong passwords" | Wait 15 minutes; five wrong tries lock that browser out for 15 minutes. |
 
 ## Uninstall
 
 Use **Settings → Apps → RFQ Application → Uninstall** in Windows. Uninstall removes the
-application and stops its database. Your settings, documents and database files stay in the
-install folder unless you tick *Also delete the database and all its data*.
+application and what it downloaded, and stops its database. Your settings, documents and database
+files stay in the install folder, and Setup goes on with them if you install to the same folder again.
+
+Tick *Also delete the database, documents, settings, license key and stored passwords* to remove those
+as well. That can't be undone. Two things are never deleted: the database backups in the `backups`
+folder, and a downloaded AI model (`Documents\RFQ_Models` by default).
+
 It also frees this computer's license so you can install on another one. If the license
 server can't be reached, it says so: then ask Scint to free the device.

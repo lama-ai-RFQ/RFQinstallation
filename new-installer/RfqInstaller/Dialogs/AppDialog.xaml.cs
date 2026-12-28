@@ -18,11 +18,18 @@ public partial class AppDialog : Window
         InitializeComponent();
     }
 
-    public static bool Confirm(Window? owner, string heading, string message, string confirmText, string dismissText)
+    /// <summary>
+    /// The highlighted button, which Enter presses, is the one that changes nothing, unless going on is
+    /// what almost everyone wants (<paramref name="recommendConfirm"/>).
+    /// </summary>
+    public static bool Confirm(Window? owner, string heading, string message, string confirmText, string dismissText,
+        bool recommendConfirm = false)
     {
-        var dialog = Create(owner, heading, message, primaryText: dismissText, secondaryText: confirmText);
+        var dialog = recommendConfirm
+            ? Create(owner, heading, message, primaryText: confirmText, secondaryText: dismissText)
+            : Create(owner, heading, message, primaryText: dismissText, secondaryText: confirmText);
         dialog.ShowDialog();
-        return dialog._choice == Choice.Secondary;
+        return dialog._choice == (recommendConfirm ? Choice.Primary : Choice.Secondary);
     }
 
     public static void Inform(Window? owner, string heading, string message)

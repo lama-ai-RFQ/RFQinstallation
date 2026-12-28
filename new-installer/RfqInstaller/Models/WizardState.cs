@@ -136,7 +136,7 @@ public class WizardState
     /// <summary>Set by InstallingPage once the install finishes, so FinishPage knows the real executable path to launch.</summary>
     public string? ResolvedMainExecutablePath { get; set; }
 
-    /// <summary>Scint.exe when this install opens Scint in the desktop app (Individual and Team plans).</summary>
+    /// <summary>Scint.exe when this install opens Scint in the desktop app (see <see cref="RfqInstaller.Core.Desktop.DesktopAppSetup"/>).</summary>
     public string? DesktopAppPath { get; set; }
 
     /// <summary>Set by InstallingPage if the install failed, so FinishPage (or an error page) can show the real reason instead of always claiming success.</summary>
@@ -167,11 +167,14 @@ public class WizardState
     /// <summary>
     /// Points the wizard at an install found on this machine. Used for Repair, and also as the
     /// defaults for a normal install so "Install" over an existing copy starts from its folder and mode.
+    /// Where the application was uninstalled, only the folder is taken over: nothing says how it ran.
     /// </summary>
     public void UseExistingInstall(ExistingInstallation existing, bool repair)
     {
-        Repair = repair;
+        Repair = repair && !existing.Uninstalled;
         InstallPath = existing.InstallPath;
+        if (existing.Uninstalled)
+            return;
         Mode = existing.Mode == RfqInstaller.Core.Models.InstallMode.WindowsService
             ? InstallMode.WindowsService
             : InstallMode.Standalone;

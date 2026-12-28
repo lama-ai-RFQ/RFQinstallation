@@ -178,6 +178,7 @@ public class InstallOrchestrator
 
             progress.Report(new InstallStepProgress("Generating security certificate", 0.7, null));
             SelfSignedCertGenerator.GenerateIfMissing(plan.InstallPath, plan.ServerUrl);
+            var trustWarning = CertificateTrust.TryTrust(plan.InstallPath);
 
             var mainExePath = Path.Combine(plan.InstallPath, "RFQ_Application.exe");
 
@@ -212,7 +213,7 @@ public class InstallOrchestrator
                 .ConfigureAwait(false);
 
             progress.Report(new InstallStepProgress("Finishing up", 1.0, null));
-            return new InstallResult(true, null, mainExePath, DesktopAppPath: desktopAppPath, Warning: warning);
+            return new InstallResult(true, null, mainExePath, DesktopAppPath: desktopAppPath, Warning: Warnings(trustWarning, warning));
         }
         catch (OperationCanceledException)
         {
@@ -405,6 +406,7 @@ public class InstallOrchestrator
 
             progress.Report(new InstallStepProgress("Checking security certificate", 0.7, null));
             SelfSignedCertGenerator.GenerateIfMissing(plan.InstallPath);
+            var trustWarning = CertificateTrust.TryTrust(plan.InstallPath);
             // Repair re-downloads the app, which may now ship Scint.exe; keep the shortcut the install had.
             var hadShortcut = File.Exists(DesktopAppSetup.DesktopShortcutPath(DesktopAppSetup.ShortcutName, plan.SignedInUserDesktop))
                 || File.Exists(DesktopAppSetup.DesktopShortcutPath(DesktopAppSetup.LegacyShortcutName, plan.SignedInUserDesktop));
@@ -437,7 +439,7 @@ public class InstallOrchestrator
             progress.Report(new InstallStepProgress("Finishing up", 1.0, null));
             return new InstallResult(
                 true, null, Path.Combine(plan.InstallPath, "RFQ_Application.exe"), DesktopAppPath: repairedDesktopApp,
-                Warning: warning);
+                Warning: Warnings(trustWarning, warning));
         }
         catch (OperationCanceledException)
         {
@@ -448,6 +450,11 @@ public class InstallOrchestrator
             return new InstallResult(false, FormatFailure(ex), null, ex);
         }
     }
+
+    private static string? Warnings(params string?[] warnings) =>
+        string.Join(Environment.NewLine + Environment.NewLine, warnings.Where(warning => warning is not null)) is { Length: > 0 } all
+            ? all
+            : null;
 
     private static string DownloadCacheDir => Path.Combine(Path.GetTempPath(), "RfqInstallerDownloads");
 

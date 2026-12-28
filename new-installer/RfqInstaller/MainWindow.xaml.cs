@@ -329,7 +329,8 @@ public partial class MainWindow : Window
                 ? "Repairing RFQ Application stops and restarts its services and replaces files in its install folder, which requires administrator approval. Windows will ask you to approve this now."
                 : "Both installation modes register a Windows service for PostgreSQL. Windows will ask for administrator approval now.",
             confirmText: "Continue",
-            dismissText: "Cancel"))
+            dismissText: "Cancel",
+            recommendConfirm: true))
         {
             return ElevationOutcome.Declined;
         }
@@ -349,7 +350,18 @@ public partial class MainWindow : Window
             ReadySignalPath = readyPath,
         }));
 
-        var process = ElevationHelper.RelaunchElevated(new[] { ElevationHandoff.ResumeArgument, handoffPath });
+        // Windows goes on handling this window's input while it asks. A second Enter would press Next
+        // again and hold up the approved copy behind another question.
+        IsEnabled = false;
+        System.Diagnostics.Process? process;
+        try
+        {
+            process = ElevationHelper.RelaunchElevated(new[] { ElevationHandoff.ResumeArgument, handoffPath });
+        }
+        finally
+        {
+            IsEnabled = true;
+        }
         if (process is null)
         {
             TryDeleteQuietly(handoffPath);
@@ -406,7 +418,7 @@ public partial class MainWindow : Window
         if (_current != WizardStep.Failed
             && _state.LaunchAfterFinish && _state.DesktopAppPath is { } desktopApp && File.Exists(desktopApp))
         {
-            // Individual and Team installs: the Scint app finds (or starts) the server itself.
+            // The Scint app finds (or starts) the server itself.
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(desktopApp) { UseShellExecute = true });
         }
         else if (_current != WizardStep.Failed
