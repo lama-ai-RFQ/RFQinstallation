@@ -67,8 +67,9 @@ public class UninstallOrchestrator
             }
         }
 
-        progress.Report("Removing the Windows Firewall rule...");
+        progress.Report("Removing the Windows Firewall rules...");
         await FirewallRule.RemoveAsync(FirewallRule.AppRuleName, cancellationToken).ConfigureAwait(false);
+        await FirewallRule.RemoveAsync(FirewallRule.ThisComputerRuleName, cancellationToken).ConfigureAwait(false);
 
         progress.Report("Removing desktop shortcut...");
         // Matches the exact name/location InstallOrchestrator.CreateDesktopShortcut used — only

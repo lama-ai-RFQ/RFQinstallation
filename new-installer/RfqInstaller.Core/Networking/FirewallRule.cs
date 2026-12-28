@@ -3,21 +3,45 @@ using RfqInstaller.Core.Processes;
 namespace RfqInstaller.Core.Networking;
 
 /// <summary>
-/// The inbound Windows Firewall rule that lets other computers on the network open the app and
-/// finish an email sign-in (the browser returns to the sign-in ports). One rule per product, found
-/// by name: install creates it when the user allows network access, repair moves it to the current
-/// ports, uninstall removes it.
+/// The inbound Windows Firewall rules, found by name; uninstall removes them.
 ///
-/// Uses netsh (always present, no PowerShell module needed). The rule name and every value contain
-/// no spaces, so netsh's own argument parsing can't split them. It applies to the domain and private
-/// profiles only, so a laptop on public Wi-Fi stays closed.
+/// <see cref="AppRuleName"/> lets other computers on the network open the app and finish an email
+/// sign-in (the browser returns to the sign-in ports). Install creates it when the user allows network
+/// access, repair moves it to the current ports. It applies to the domain and private profiles only, so
+/// a laptop on public Wi-Fi stays closed.
+///
+/// <see cref="ThisComputerRuleName"/> keeps Windows from asking about the app. Windows asks when a
+/// program on the user's desktop listens on the network and has no rule of its own, so an install that
+/// runs only while it is open got one question for the app and one for Caddy. These rules let in this
+/// computer only. A blocking rule would stop the questions too, but it would win over any rule that
+/// opens the port, the one above included.
+///
+/// Uses netsh (always present, no PowerShell module needed). Except for the programs' paths, the rule
+/// names and values contain no spaces, so netsh's own argument parsing can't split them.
 /// </summary>
 public static class FirewallRule
 {
     /// <summary>The rule's name in Windows Defender Firewall (no spaces; see the class remarks).</summary>
     public const string AppRuleName = "RFQ-Application-HTTPS";
 
+    /// <summary>The name of the rules for the app's own programs, one for each.</summary>
+    public const string ThisComputerRuleName = "RFQ-Application-This-Computer";
+
     public const string Profiles = "domain,private";
+
+    /// <summary>The programs that listen on the network: the app (its sign-in ports) and Caddy (the app's port; windows/https_front.py).</summary>
+    public static IReadOnlyList<string> Programs(string installPath) =>
+    [
+        Path.Combine(installPath, "RFQ_Application.exe"),
+        Path.Combine(installPath, "_internal", "caddy", "caddy.exe"),
+    ];
+
+    public static IReadOnlyList<string> AddThisComputerArguments(string program) =>
+    [
+        "advfirewall", "firewall", "add", "rule",
+        $"name={ThisComputerRuleName}", "dir=in", "action=allow", $"program={program}",
+        "remoteip=127.0.0.1", "profile=any", "enable=yes",
+    ];
 
     public static IReadOnlyList<string> AddArguments(string name, IReadOnlyList<int> ports)
     {
@@ -64,7 +88,20 @@ public static class FirewallRule
     public static async Task EnsureAsync(string name, IReadOnlyList<int> ports, CancellationToken cancellationToken)
     {
         await RemoveAsync(name, cancellationToken).ConfigureAwait(false);
-        var result = await HiddenProcessRunner.RunAsync("netsh.exe", AddArguments(name, ports), cancellationToken: cancellationToken)
+        await AddAsync(AddArguments(name, ports), cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Replace the rules for the app's own programs. Throws when netsh fails.</summary>
+    public static async Task EnsureThisComputerAsync(string installPath, CancellationToken cancellationToken)
+    {
+        await RemoveAsync(ThisComputerRuleName, cancellationToken).ConfigureAwait(false);
+        foreach (var program in Programs(installPath))
+            await AddAsync(AddThisComputerArguments(program), cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task AddAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    {
+        var result = await HiddenProcessRunner.RunAsync("netsh.exe", arguments, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
         if (result.ExitCode != 0)
         {

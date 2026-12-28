@@ -32,6 +32,20 @@ public class FirewallRuleTests
         Assert.All(all, a => Assert.False(a.Any(c => char.IsWhiteSpace(c) || c == '"'), a));
     }
 
+    [Fact]
+    public void TheAppsOwnProgramsLetInThisComputerOnly()
+    {
+        var programs = FirewallRule.Programs(@"C:\Program Files\RFQ Application");
+        Assert.Equal(new[] { "RFQ_Application.exe", "caddy.exe" }, programs.Select(Path.GetFileName));
+
+        var args = FirewallRule.AddThisComputerArguments(programs[1]);
+        Assert.Contains(@"program=C:\Program Files\RFQ Application\_internal\caddy\caddy.exe", args);
+        Assert.Contains("remoteip=127.0.0.1", args);
+        // A blocking rule would win over the rule that opens the port to other computers.
+        Assert.Contains("action=allow", args);
+        Assert.Contains("profile=any", args);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(65536)]

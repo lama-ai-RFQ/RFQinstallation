@@ -211,6 +211,7 @@ public class InstallOrchestrator
 
             var warning = await ApplyFirewallAsync(plan.AllowNetworkAccess, NetworkPorts(plan.InstallPath), progress, cancellationToken)
                 .ConfigureAwait(false);
+            await AvoidFirewallQuestionsAsync(plan.Mode, plan.InstallPath, cancellationToken).ConfigureAwait(false);
 
             progress.Report(new InstallStepProgress("Finishing up", 1.0, null));
             return new InstallResult(true, null, mainExePath, DesktopAppPath: desktopAppPath, Warning: Warnings(trustWarning, warning));
@@ -291,6 +292,25 @@ public class InstallOrchestrator
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return allow ? FirewallWarning(ports, ex.Message) : null;
+        }
+    }
+
+    /// <summary>
+    /// Windows never asks about a service, only about an install that runs while it is open. Without
+    /// the rules it asks and the app works on this computer whatever the answer, so a failure is no
+    /// reason to fail the install or to warn.
+    /// </summary>
+    internal static async Task AvoidFirewallQuestionsAsync(
+        InstallMode mode, string installPath, CancellationToken cancellationToken)
+    {
+        if (mode != InstallMode.Standalone)
+            return;
+        try
+        {
+            await FirewallRule.EnsureThisComputerAsync(installPath, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
         }
     }
 
@@ -435,6 +455,7 @@ public class InstallOrchestrator
                 warning = await ApplyFirewallAsync(true, NetworkPorts(plan.InstallPath), progress, cancellationToken)
                     .ConfigureAwait(false);
             }
+            await AvoidFirewallQuestionsAsync(plan.Mode, plan.InstallPath, cancellationToken).ConfigureAwait(false);
 
             progress.Report(new InstallStepProgress("Finishing up", 1.0, null));
             return new InstallResult(
