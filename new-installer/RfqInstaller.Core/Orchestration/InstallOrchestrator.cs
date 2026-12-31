@@ -43,6 +43,8 @@ public class InstallOrchestrator
     private readonly IInstallInteraction? _interaction;
     private readonly string _bundledNssmPath;
     private readonly string? _bundledUninstallerPath;
+    private readonly Stack<string> _stoppedServices = new();
+    private readonly AppAnswers _answers = new();
 
     public InstallOrchestrator(
         string bundledNssmPath,
@@ -436,8 +438,11 @@ public class InstallOrchestrator
             if (plan.Mode == InstallMode.WindowsService)
             {
                 progress.Report(new InstallStepProgress("Restarting Windows services", 0.8, null));
-                await nssm.StartAsync(AppServiceName, cancellationToken).ConfigureAwait(false);
+                // The updater first: it can still bring a release that fixes an app that does not start.
                 await nssm.StartAsync(UpdaterServiceName, cancellationToken).ConfigureAwait(false);
+                await nssm.StartAsync(AppServiceName, cancellationToken).ConfigureAwait(false);
+                progress.Report(new InstallStepProgress("Waiting for RFQ Application to answer", 0.85, null));
+                await _answers.WaitAsync(AppPort(plan.InstallPath), AppServiceName, cancellationToken).ConfigureAwait(false);
             }
 
             if (plan.CleanupAfterInstall && Directory.Exists(downloadCacheDir))
@@ -464,11 +469,26 @@ public class InstallOrchestrator
         }
         catch (OperationCanceledException)
         {
+            await StartStoppedServicesAsync().ConfigureAwait(false);
             return new InstallResult(false, "Repair was cancelled.", null);
         }
         catch (Exception ex)
         {
+            await StartStoppedServicesAsync().ConfigureAwait(false);
             return new InstallResult(false, FormatFailure(ex), null, ex);
+        }
+    }
+
+    /// <summary>
+    /// A repair that stops halfway leaves the services as it found them, not stopped: the database first,
+    /// then the updater and the app. What went wrong is already being reported, so a service that does not
+    /// start is left as it is.
+    /// </summary>
+    private async Task StartStoppedServicesAsync()
+    {
+        while (_stoppedServices.TryPop(out var service))
+        {
+            await new ServiceControl().TryStartAsync(service).ConfigureAwait(false);
         }
     }
 
@@ -643,11 +663,11 @@ public class InstallOrchestrator
             StageRelease(archivesToExtract, release.Release.Artifacts, downloaded, stagingRoot, progress, cancellationToken);
             await EnsureInstallFilesUnlockedAsync(installPath, progress, cancellationToken).ConfigureAwait(false);
             progress.Report(new InstallStepProgress("Installing application files", 0.39, null));
-            MoveDirectoryContents(stagingRoot, installPath, cancellationToken);
+            StagedRelease.Install(stagingRoot, installPath, cancellationToken);
         }
         finally
         {
-            Directory.Delete(Path.GetDirectoryName(stagingRoot)!, recursive: true);
+            StagedRelease.CleanUp(stagingRoot);
         }
     }
 
@@ -769,44 +789,12 @@ public class InstallOrchestrator
         if (Directory.Exists(stagingParent))
         {
             // Left by an install that was interrupted; nothing else writes here.
-            Directory.Delete(stagingParent, recursive: true);
+            StagedRelease.Discard(stagingParent);
         }
 
         var stagingRoot = Path.Combine(stagingParent, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(stagingRoot);
         return stagingRoot;
-    }
-
-    internal static void MoveDirectoryContents(
-        string sourceDirectory,
-        string destinationDirectory,
-        CancellationToken cancellationToken)
-    {
-        foreach (var directory in Directory.EnumerateDirectories(
-                     sourceDirectory,
-                     "*",
-                     SearchOption.AllDirectories))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var relativePath = Path.GetRelativePath(sourceDirectory, directory);
-            Directory.CreateDirectory(Path.Combine(destinationDirectory, relativePath));
-        }
-
-        foreach (var file in Directory.EnumerateFiles(
-                     sourceDirectory,
-                     "*",
-                     SearchOption.AllDirectories))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var relativePath = Path.GetRelativePath(sourceDirectory, file);
-            var destinationPath = Path.Combine(destinationDirectory, relativePath);
-            Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
-            // Same-volume moves reuse the verified staged file instead of allocating
-            // a second complete application tree. File.Move also supports a destination
-            // on another volume, where it copies and removes the source after success.
-            // The moved file keeps its permissions: see CreateStagingRoot.
-            File.Move(file, destinationPath, overwrite: true);
-        }
     }
 
     private async Task EnsureInstallFilesUnlockedAsync(
@@ -818,9 +806,11 @@ public class InstallOrchestrator
             ? new NssmServiceManager(_bundledNssmPath)
             : new NssmServiceManager("nssm.exe");
         progress.Report(new InstallStepProgress("Stopping existing RFQ services", 0.38, null));
-        await nssm.StopIfExistsAsync(AppServiceName, cancellationToken).ConfigureAwait(false);
-        await nssm.StopIfExistsAsync(UpdaterServiceName, cancellationToken).ConfigureAwait(false);
-        await nssm.StopIfExistsAsync(PostgresProvisioner.ServiceName, cancellationToken).ConfigureAwait(false);
+        foreach (var service in new[] { AppServiceName, UpdaterServiceName, PostgresProvisioner.ServiceName })
+        {
+            _stoppedServices.Push(service);
+            await nssm.StopIfExistsAsync(service, cancellationToken).ConfigureAwait(false);
+        }
 
         while (true)
         {

@@ -13,7 +13,8 @@ internal static class InstalledFiles
         "nssm.exe", "local_manifest.json",
     ];
 
-    private static readonly string[] ProgramFolders = ["_internal", "native-code"];
+    /// <summary>They hold nothing of the customer's: an app update mirrors them too.</summary>
+    internal static readonly string[] ProgramFolders = ["_internal", "native-code"];
 
     /// <summary>Shipped with every release, or downloaded again by a new install.</summary>
     private static readonly string[] ReplaceableFiles =

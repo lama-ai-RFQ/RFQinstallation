@@ -102,6 +102,10 @@ public static class InstallDirectoryProcesses
             {
                 // Already gone.
             }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                // It is ending, or Windows protects it: the caller looks again.
+            }
         }
     }
 

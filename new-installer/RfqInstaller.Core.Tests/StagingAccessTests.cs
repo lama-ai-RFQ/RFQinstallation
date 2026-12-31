@@ -28,7 +28,7 @@ public sealed class StagingAccessTests : IDisposable
         Directory.CreateDirectory(Path.Combine(staging, "_internal"));
         File.WriteAllText(Path.Combine(staging, "RFQ_Application.exe"), "app");
         File.WriteAllText(Path.Combine(staging, "_internal", "python312.dll"), "runtime");
-        InstallOrchestrator.MoveDirectoryContents(staging, install, CancellationToken.None);
+        StagedRelease.Install(staging, install, CancellationToken.None);
 
         Assert.True(Allows(Path.Combine(install, "RFQ_Application.exe"), ServiceAccount));
         Assert.True(Allows(Path.Combine(install, "_internal", "python312.dll"), ServiceAccount));
@@ -43,7 +43,7 @@ public sealed class StagingAccessTests : IDisposable
         var elsewhere = Directory.CreateDirectory(Path.Combine(_root, "elsewhere")).FullName;
         File.WriteAllText(Path.Combine(elsewhere, "RFQ_Application.exe"), "app");
 
-        InstallOrchestrator.MoveDirectoryContents(elsewhere, install, CancellationToken.None);
+        StagedRelease.Install(elsewhere, install, CancellationToken.None);
 
         Assert.False(Allows(Path.Combine(install, "RFQ_Application.exe"), ServiceAccount));
     }

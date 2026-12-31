@@ -145,6 +145,18 @@ public sealed partial class ServiceControl
         }
     }
 
+    /// <summary>Starts a service without waiting for it or minding if it cannot start.</summary>
+    public async Task TryStartAsync(string serviceName)
+    {
+        try
+        {
+            await _run("sc.exe", new[] { "start", serviceName }, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+        }
+    }
+
     public async Task StopIfExistsAsync(string serviceName, CancellationToken cancellationToken)
     {
         if ((await QueryAsync(serviceName, cancellationToken).ConfigureAwait(false)).State == ServiceState.NotInstalled)
