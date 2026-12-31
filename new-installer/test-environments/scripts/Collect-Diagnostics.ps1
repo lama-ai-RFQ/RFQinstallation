@@ -21,8 +21,11 @@ function Write-Section($title, $scriptBlock) {
 
 Write-Section "Run info" { "$(Get-Date -Format o)  |  $(whoami)  |  $env:COMPUTERNAME" }
 
-$installerLogDir = Join-Path $env:LOCALAPPDATA "RFQ Application Setup"
-$installerLog = Join-Path $installerLogDir "installer.log"
+# Setup writes to ProgramData, or to the user's own folder where it can't.
+$installerLog = Join-Path $env:ProgramData "RFQ Application Setup\installer.log"
+if (-not (Test-Path $installerLog)) {
+    $installerLog = Join-Path $env:LOCALAPPDATA "RFQ Application Setup\installer.log"
+}
 if (Test-Path $installerLog) {
     Copy-Item $installerLog (Join-Path $dest "installer.log") -Force
     Write-Section "installer.log" { "copied ($((Get-Item $installerLog).Length) bytes)" }

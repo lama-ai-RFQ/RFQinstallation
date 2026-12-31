@@ -53,16 +53,18 @@ internal static class UnattendedInstall
                 if (result.Warning is { } warning)
                     Say($"Warning: {warning}");
                 Say($"Installed. Open {InstallOrchestrator.BrowserAddress(options.ServerUrl, options.InstallPath)}");
-                InstallerLog.Write("unattended install finished", extra: result.Warning);
+                InstallerLog.Write("unattended install finished", extra:
+                    $"installed version {ExistingInstallDetector.ReadInstalledVersion(options.InstallPath) ?? "unknown"}" +
+                    (result.Warning is { } logged ? $"{Environment.NewLine}Warning: {logged}" : ""));
                 return 0;
             }
 
-            InstallerLog.Write("installation stopped", result.Cause, extra: result.ErrorMessage);
+            InstallerLog.Write("unattended install failed", result.Cause, extra: result.ErrorMessage);
             Say($"Install failed: {result.ErrorMessage}");
         }
         catch (Exception ex)
         {
-            InstallerLog.Write("installing RFQ Application unattended", ex);
+            InstallerLog.Write("unattended install failed", ex);
             Say($"Install failed: {InstallerLog.FormatUserDetail(ex)}");
         }
 

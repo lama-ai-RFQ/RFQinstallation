@@ -146,7 +146,7 @@ public static class ExistingInstallDetector
         return pgsqlDir is null ? null : Path.GetDirectoryName(pgsqlDir);
     }
 
-    internal static string? ReadInstalledVersion(string installPath)
+    public static string? ReadInstalledVersion(string installPath)
     {
         try
         {

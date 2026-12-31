@@ -26,6 +26,9 @@ public partial class InstallingPage : UserControl
     private CancellationTokenSource? _cts;
     private bool _started;
 
+    /// <summary>What this run is called in the installer log.</summary>
+    private string RunName => _state.Repair ? "repair" : "install";
+
     public InstallingPage(WizardState state, Action onSuccess, Action<WizardStep> onNavigateTo)
     {
         InitializeComponent();
@@ -79,6 +82,10 @@ public partial class InstallingPage : UserControl
             DetailText.Text = p.Detail ?? string.Empty;
         });
 
+        InstallerLog.Write($"{RunName} started", extra:
+            $"install path {_state.InstallPath}, mode {_state.Mode}" +
+            (_state.Repair ? $", installed version {_state.ExistingVersion ?? "unknown"}" : ""));
+
         InstallResult result;
         try
         {
@@ -92,7 +99,7 @@ public partial class InstallingPage : UserControl
         }
         catch (Exception ex)
         {
-            var logPath = InstallerLog.Write("installing RFQ Application", ex);
+            var logPath = InstallerLog.Write($"{RunName} failed", ex);
             result = new InstallResult(
                 false,
                 $"{InstallerLog.FormatUserDetail(ex)}{Environment.NewLine}{Environment.NewLine}Details were saved to:{Environment.NewLine}{logPath}",
@@ -101,6 +108,9 @@ public partial class InstallingPage : UserControl
 
         if (result.Success)
         {
+            InstallerLog.Write($"{RunName} finished", extra:
+                $"installed version {ExistingInstallDetector.ReadInstalledVersion(_state.InstallPath) ?? "unknown"}" +
+                (result.Warning is { } warning ? $"{Environment.NewLine}Warning: {warning}" : ""));
             _state.ResolvedMainExecutablePath = result.MainExecutablePath;
             _state.DesktopAppPath = result.DesktopAppPath;
             _state.InstallWarning = result.Warning;
@@ -119,7 +129,7 @@ public partial class InstallingPage : UserControl
     {
         if (!message.Contains(InstallerLog.LogPath, StringComparison.OrdinalIgnoreCase))
         {
-            InstallerLog.Write("installation stopped", cause, extra: message);
+            InstallerLog.Write($"{RunName} failed", cause, extra: message);
         }
 
         _state.InstallErrorMessage = message;

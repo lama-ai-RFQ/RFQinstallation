@@ -2,84 +2,49 @@ using System.IO;
 using System.Reflection;
 using System.Text;
 using System.Windows.Markup;
+using RfqInstaller.Core.Diagnostics;
 
 namespace RfqInstaller.Logging;
 
 /// <summary>
-/// Append-only installer log. Unexpected failures always go here so a silent UI crash
-/// cannot happen again without a record on disk.
+/// Append-only log of installs and repairs: when each started, and how it ended. Unexpected
+/// failures always go here so a silent UI crash cannot happen again without a record on disk.
 /// </summary>
 public static class InstallerLog
 {
-    /// <summary>
-    /// C:\ProgramData\RFQ Application Setup, the same for every account. Setup's first window runs
-    /// as the signed-in user and its elevated one possibly as another account (whoever approved the
-    /// administrator prompt), so a per-user folder splits one run's log across two profiles. Falls
-    /// back to the per-user folder if the shared one can't be written.
-    /// </summary>
-    public static string LogDirectory { get; } = PickLogDirectory();
+    /// <inheritdoc cref="InstallerLogFile.Folder"/>
+    public static string LogDirectory => InstallerLogFile.Folder;
 
-    public static string LogPath { get; } = Path.Combine(LogDirectory, "installer.log");
+    public static string LogPath => InstallerLogFile.FilePath;
 
+    /// <summary>Never throws: a log someone holds open must not stop an install or a repair.</summary>
     public static string Write(string context, Exception? exception = null, string? extra = null)
     {
-        Directory.CreateDirectory(LogDirectory);
-
         var body = BuildEntry(context, exception, extra);
-        File.AppendAllText(LogPath, body);
-
         try
         {
-            File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "crash.log"), body);
-        }
-        catch
-        {
-            // BaseDirectory may be locked or read-only; LocalAppData is the canonical copy.
-        }
-
-        return LogPath;
-    }
-
-    private static string PickLogDirectory()
-    {
-        var shared = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
-            "RFQ Application Setup");
-        try
-        {
-            var created = !Directory.Exists(shared);
-            Directory.CreateDirectory(shared);
-            if (created)
-            {
-                // Whoever creates it first, the other window's account must be able to append.
-                TryOpenToAllUsers(shared);
-            }
-
-            File.AppendAllText(Path.Combine(shared, "installer.log"), string.Empty);
-            return shared;
+            Directory.CreateDirectory(LogDirectory);
+            File.AppendAllText(LogPath, body);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "RFQ Application Setup");
+            // The copy below may still be written.
         }
-    }
 
-    private static void TryOpenToAllUsers(string directory)
-    {
-        try
+        // Next to Setup only when something went wrong, so a normal run leaves no crash.log behind.
+        if (exception is not null)
         {
-            RfqInstaller.Core.Security.FolderAccess.Grant(
-                directory,
-                System.Security.AccessControl.FileSystemRights.Modify,
-                new[] { RfqInstaller.Core.Security.AccountIdentity.AuthenticatedUsers });
+            try
+            {
+                File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "crash.log"), body);
+            }
+            catch
+            {
+                // BaseDirectory may be locked or read-only; LogPath is the canonical copy.
+            }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
-                                       or System.Security.Principal.IdentityNotMappedException)
-        {
-            // The log still works for this account; the other one falls back to its own folder.
-        }
+
+        return LogPath;
     }
 
     public static string FormatUserDetail(Exception exception)

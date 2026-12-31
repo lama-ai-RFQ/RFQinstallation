@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
 using System.Security.Principal;
+using RfqInstaller.Core.Diagnostics;
 
 namespace RfqInstaller.Core.Security;
 
@@ -395,16 +396,14 @@ public static class WindowsCredentialPrompt
     {
         try
         {
-            var dir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "RFQ Application Setup");
-            Directory.CreateDirectory(dir);
             var emails = string.Join(", ", MicrosoftAccountProbe.Emails());
             var line =
                 $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] service-account: typed={credentials.AccountName}; " +
-                $"passwordChars={credentials.Password.Length}; emails=[{emails}]; win32={win32Error} {FormatWin32(win32Error)}" +
+                $"password={(credentials.Password.Length == 0 ? "empty" : "entered")}; emails=[{emails}]; win32={win32Error} {FormatWin32(win32Error)}" +
                 Environment.NewLine;
-            File.AppendAllText(Path.Combine(dir, "installer.log"), line);
+            // Every account on this computer can read this log: never anything about the password itself.
+            Directory.CreateDirectory(InstallerLogFile.Folder);
+            File.AppendAllText(InstallerLogFile.FilePath, line);
         }
         catch
         {
